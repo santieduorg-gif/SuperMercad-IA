@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lista de Supermercado con IA</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0f2f5;
+        }
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+        .upload-box {
+            border: 2px dashed #d1d5db;
+            transition: all 0.3s;
+        }
+        .upload-box:hover, .upload-box.dragging {
+            border-color: #4f46e5;
+            background-color: #eef2ff;
+        }
+        #spinner {
+            border-top-color: #4f46e5;
+        }
+        .btn-primary {
+            background-color: #4f46e5;
+            transition: background-color 0.3s;
+        }
+        .btn-primary:hover {
+            background-color: #4338ca;
+        }
+        .btn-primary:disabled {
+            background-color: #a5b4fc;
+            cursor: not-allowed;
+        }
+        .modal-backdrop {
+            background-color: rgba(0,0,0,0.75);
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+
+    <!-- Modal de Inicio de Sesión -->
+    <div id="login-modal" class="hidden fixed inset-0 modal-backdrop flex items-center justify-center z-50 p-4">
+        <div class="bg-white p-8 rounded-2xl shadow-2xl w-full max-w-sm text-center transform transition-all" id="login-modal-content">
+            <h2 class="text-2xl font-bold mb-4">Identifícate</h2>
+            <div id="login-options">
+                <p class="text-gray-600 mb-6">¿Eres nuevo o ya tienes un código de registro?</p>
+                <div class="space-y-3">
+                    <button id="new-user-btn" class="w-full bg-indigo-100 text-indigo-700 font-semibold py-3 px-4 rounded-lg hover:bg-indigo-200 transition-colors">Soy Nuevo Usuario</button>
+                    <button id="returning-user-btn" class="w-full bg-gray-200 text-gray-800 font-semibold py-3 px-4 rounded-lg hover:bg-gray-300 transition-colors">Ya Tengo un Código</button>
+                </div>
+            </div>
+            
+            <div id="new-user-form" class="hidden mt-6 text-left">
+                <p class="text-gray-600 mb-4 text-center">Ingresa tu nombre para generar tu código único.</p>
+                <input type="text" id="user-name-input" placeholder="Tu nombre aquí" class="w-full px-4 py-2 border border-gray-300 rounded-lg mb-4 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                <button id="create-user-button" class="btn-primary w-full text-white font-bold py-3 px-4 rounded-lg">Crear y Empezar</button>
+                <button type="button" class="back-to-options-btn mt-3 w-full text-sm text-center text-gray-600 hover:underline">Volver</button>
+            </div>
+            
+            <div id="returning-user-form" class="hidden mt-6 text-left">
+                <p class="text-gray-600 mb-4 text-center">Ingresa tu código de 4 dígitos para cargar tu lista.</p>
+                <input type="text" id="user-code-input" inputmode="numeric" pattern="\d{4}" maxlength="4" placeholder="0000" class="w-full text-center tracking-[1em] px-4 py-2 border border-gray-300 rounded-lg mb-4 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                <button id="login-with-code-button" class="btn-primary w-full text-white font-bold py-3 px-4 rounded-lg">Ingresar</button>
+                 <button type="button" class="back-to-options-btn mt-3 w-full text-sm text-center text-gray-600 hover:underline">Volver</button>
+            </div>
+            <p id="login-error" class="text-red-500 text-sm mt-4 h-5"></p>
+        </div>
+    </div>
+    
+    <!-- Modal para mostrar nuevo código -->
+    <div id="new-code-modal" class="hidden fixed inset-0 modal-backdrop flex items-center justify-center z-50 p-4">
+        <div class="bg-white p-8 rounded-2xl shadow-2xl w-full max-w-sm text-center transform transition-all">
+            <h2 class="text-2xl font-bold mb-2">¡Usuario Creado!</h2>
+            <p class="text-gray-600 mb-4">Este es tu código de acceso único:</p>
+            <div id="new-code-display" class="text-5xl font-bold text-indigo-600 bg-indigo-50 py-4 rounded-lg tracking-widest my-4"></div>
+            <p class="text-sm text-red-600 font-semibold mb-6">¡Guárdalo bien! Lo necesitarás para acceder a tu lista más tarde.</p>
+            <button id="start-shopping-button" class="btn-primary w-full text-white font-bold py-3 px-4 rounded-lg">Empezar a Comprar</button>
+        </div>
+    </div>
+
+
+    <div class="container mx-auto p-4 md:p-8">
+        
+        <header class="text-center mb-8">
+            <h1 class="text-4xl font-bold text-gray-900">Lista de Súper IA</h1>
+            <p class="text-lg text-gray-600 mt-2">Toma una foto a la etiqueta del producto y deja que la IA haga el resto.</p>
+        </header>
+
+        <div id="user-display" class="hidden bg-white p-3 rounded-lg shadow-md mb-6 text-center">
+            <p class="text-gray-700">Registrando como: <span id="user-name-display" class="font-bold text-indigo-600"></span> <button id="change-user-button" class="ml-2 text-sm text-indigo-500 hover:underline">(Salir)</button></p>
+        </div>
+
+        <!-- Sección del Cronómetro -->
+        <div id="chrono-section" class="hidden bg-white p-4 rounded-2xl shadow-lg mb-8">
+            <h3 class="text-xl font-semibold mb-4 text-center text-gray-800">Cronómetro de Registro</h3>
+            <div class="flex flex-col items-center gap-4">
+                <button id="chrono-button" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-8 rounded-lg transition-colors w-full max-w-xs">Iniciar Cronómetro</button>
+                <div class="flex flex-wrap justify-center gap-x-6 gap-y-2 text-center mt-2">
+                    <div>
+                        <p class="text-sm text-gray-500">Último Registro</p>
+                        <p id="last-lap-time" class="text-lg font-semibold text-blue-600">-</p>
+                    </div>
+                    <div>
+                        <p class="text-sm text-gray-500">Tiempo Promedio</p>
+                        <p id="average-time" class="text-lg font-semibold text-blue-600">-</p>
+                    </div>
+                    <div>
+                        <p class="text-sm text-gray-500">Desviación Estándar</p>
+                        <p id="std-dev-time" class="text-lg font-semibold text-blue-600">-</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <!-- Columna de Carga y Vista Previa -->
+            <div class="bg-white p-6 rounded-2xl shadow-lg">
+                <h2 class="text-2xl font-semibold mb-4 text-gray-800">1. Captura el Producto</h2>
+                <div id="upload-box" class="upload-box w-full p-6 rounded-lg text-center cursor-pointer">
+                    <input type="file" id="image-input" accept="image/*" capture="environment" class="hidden">
+                    <div id="upload-placeholder">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="mx-auto h-12 w-12 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.776 48.776 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z"></path>
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z"></path>
+                        </svg>
+                        <p class="mt-2 text-sm text-gray-600">
+                            <span class="font-semibold text-indigo-600">Toca para abrir la cámara</span>
+                        </p>
+                        <p class="text-xs text-gray-500">O arrastra y suelta una imagen</p>
+                    </div>
+                </div>
+                
+                <div id="image-preview-container" class="mt-4 hidden w-full">
+                    <p class="text-sm font-medium text-gray-700 mb-2">Vista Previa:</p>
+                    <img id="image-preview" src="#" alt="Vista previa de la imagen" class="max-h-60 w-auto rounded-lg mx-auto shadow-md">
+                </div>
+
+                <button id="process-button" class="btn-primary w-full text-white font-bold py-3 px-4 rounded-lg mt-6 flex items-center justify-center" disabled>
+                    <svg id="spinner" class="animate-spin -ml-1 mr-3 h-5 w-5 text-white hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    <span id="button-text">Analizar Producto</span>
+                </button>
+                <div id="error-message" class="text-red-600 text-sm mt-2 text-center h-5"></div>
+            </div>
+
+            <!-- Columna de la Lista de Compras -->
+            <div class="bg-white p-6 rounded-2xl shadow-lg">
+                <h2 class="text-2xl font-semibold mb-4 text-gray-800">2. Tu Lista de Compras</h2>
+                <div id="shopping-list" class="space-y-3 pr-2 overflow-y-auto max-h-[400px]">
+                    <p id="empty-list-message" class="text-gray-500 text-center py-8">Tu lista está vacía. ¡Añade un producto para empezar!</p>
+                </div>
+                <div class="mt-6 border-t pt-4">
+                    <div class="flex justify-between items-center">
+                        <span class="text-xl font-bold text-gray-900">Total:</span>
+                        <span id="total-price" class="text-2xl font-bold text-indigo-600">$0</span>
+                    </div>
+                </div>
+                <div class="mt-6">
+                    <button id="export-button" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-lg flex items-center justify-center transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                        </svg>
+                        Descargar Lista (CSV)
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- Elementos del DOM ---
+        const imageInput = document.getElementById('image-input');
+        const uploadBox = document.getElementById('upload-box');
+        const uploadPlaceholder = document.getElementById('upload-placeholder');
+        const imagePreviewContainer = document.getElementById('image-preview-container');
+        const imagePreview = document.getElementById('image-preview');
+        const processButton = document.getElementById('process-button');
+        const spinner = document.getElementById('spinner');
+        const buttonText = document.getElementById('button-text');
+        const errorMessage = document.getElementById('error-message');
+        const shoppingListContainer = document.getElementById('shopping-list');
+        const emptyListMessage = document.getElementById('empty-list-message');
+        const totalPriceEl = document.getElementById('total-price');
+        const exportButton = document.getElementById('export-button');
+        
+        // Elementos de Login
+        const loginModal = document.getElementById('login-modal');
+        const loginOptions = document.getElementById('login-options');
+        const newUserBtn = document.getElementById('new-user-btn');
+        const returningUserBtn = document.getElementById('returning-user-btn');
+        const newUserForm = document.getElementById('new-user-form');
+        const returningUserForm = document.getElementById('returning-user-form');
+        const userNameInput = document.getElementById('user-name-input');
+        const userCodeInput = document.getElementById('user-code-input');
+        const createUserButton = document.getElementById('create-user-button');
+        const loginWithCodeButton = document.getElementById('login-with-code-button');
+        const loginError = document.getElementById('login-error');
+        const newCodeModal = document.getElementById('new-code-modal');
+        const newCodeDisplay = document.getElementById('new-code-display');
+        const startShoppingButton = document.getElementById('start-shopping-button');
+        
+        // Elementos de UI principal
+        const userDisplay = document.getElementById('user-display');
+        const userNameDisplay = document.getElementById('user-name-display');
+        const changeUserButton = document.getElementById('change-user-button');
+
+        // Elementos del Cronómetro
+        const chronoSection = document.getElementById('chrono-section');
+        const chronoButton = document.getElementById('chrono-button');
+        const lastLapTimeEl = document.getElementById('last-lap-time');
+        const averageTimeEl = document.getElementById('average-time');
+        const stdDevTimeEl = document.getElementById('std-dev-time');
+
+        // --- Estado de la Aplicación ---
+        let shoppingList = [];
+        let uploadedFile = null;
+        let currentUser = { name: '', code: '' };
+        let lapTimes = [];
+        let lastPressTime = null;
+
+        // --- Base de Datos (simulada con localStorage) ---
+        const getAppData = () => {
+            const data = localStorage.getItem('supermarketAppData');
+            return data ? JSON.parse(data) : { lastGeneratedCode: 0, users: {} };
+        };
+
+        const saveAppData = (data) => {
+            localStorage.setItem('supermarketAppData', JSON.stringify(data));
+        };
+
+        // --- Inicialización ---
+        window.addEventListener('DOMContentLoaded', init);
+
+        function init() {
+            const sessionCode = sessionStorage.getItem('currentUserCode');
+            if (sessionCode) {
+                loadUser(sessionCode);
+            } else {
+                loginModal.classList.remove('hidden');
+                loginModal.classList.add('flex');
+            }
+            addEventListeners();
+        }
+
+        function addEventListeners() {
+            newUserBtn.addEventListener('click', () => showForm(newUserForm));
+            returningUserBtn.addEventListener('click', () => showForm(returningUserForm));
+            document.querySelectorAll('.back-to-options-btn').forEach(btn => btn.addEventListener('click', showLoginOptions));
+            
+            createUserButton.addEventListener('click', createNewUser);
+            loginWithCodeButton.addEventListener('click', loginWithCode);
+            startShoppingButton.addEventListener('click', () => newCodeModal.classList.add('hidden'));
+
+            changeUserButton.addEventListener('click', () => {
+                sessionStorage.removeItem('currentUserCode');
+                window.location.reload();
+            });
+
+            chronoButton.addEventListener('click', handleChronoClick);
+            uploadBox.addEventListener('click', () => imageInput.click());
+            imageInput.addEventListener('change', handleFileSelect);
+            processButton.addEventListener('click', processImage);
+            exportButton.addEventListener('click', exportToCSV);
+            shoppingListContainer.addEventListener('click', handleListInteraction);
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(e => uploadBox.addEventListener(e, preventDefaults, false));
+            ['dragenter', 'dragover'].forEach(e => uploadBox.addEventListener(e, () => uploadBox.classList.add('dragging'), false));
+            ['dragleave', 'drop'].forEach(e => uploadBox.addEventListener(e, () => uploadBox.classList.remove('dragging'), false));
+            uploadBox.addEventListener('drop', handleDrop, false);
+        }
+        
+        // --- Lógica de Autenticación y Usuarios ---
+        function showLoginOptions() {
+            newUserForm.classList.add('hidden');
+            returningUserForm.classList.add('hidden');
+            loginOptions.classList.remove('hidden');
+            loginError.textContent = '';
+        }
+
+        function showForm(formToShow) {
+            loginOptions.classList.add('hidden');
+            formToShow.classList.remove('hidden');
+        }
+
+        function createNewUser() {
+            const name = userNameInput.value.trim();
+            if (!name) {
+                showLoginError("Por favor, ingresa un nombre.");
+                return;
+            }
+            const appData = getAppData();
+            const newCode = (appData.lastGeneratedCode + 1).toString().padStart(4, '0');
+            appData.lastGeneratedCode += 1;
+            appData.users[newCode] = { userName: name, shoppingList: [], chronoLapTimes: [] };
+            saveAppData(appData);
+
+            loginModal.classList.add('hidden');
+            newCodeDisplay.textContent = newCode;
+            newCodeModal.classList.remove('hidden');
+            newCodeModal.classList.add('flex');
+            
+            loadUser(newCode);
+        }
+
+        function loginWithCode() {
+            const code = userCodeInput.value;
+            if (code.length !== 4) {
+                 showLoginError("El código debe tener 4 dígitos.");
+                 return;
+            }
+            if (!loadUser(code)) {
+                showLoginError("Código no encontrado. Verifica e intenta de nuevo.");
+            }
+        }
+        
+        function loadUser(code) {
+             const appData = getAppData();
+             if (appData.users[code]) {
+                currentUser = { name: appData.users[code].userName, code: code };
+                shoppingList = appData.users[code].shoppingList;
+                lapTimes = appData.users[code].chronoLapTimes || [];
+                sessionStorage.setItem('currentUserCode', code);
+
+                userNameDisplay.textContent = `${currentUser.name} (Código: ${currentUser.code})`;
+                userDisplay.classList.remove('hidden');
+                chronoSection.classList.remove('hidden');
+                loginModal.classList.add('hidden');
+                
+                renderList();
+                updateChronoStats();
+                return true;
+             }
+             return false;
+        }
+        
+        function showLoginError(message) {
+            loginError.textContent = message;
+            setTimeout(() => loginError.textContent = '', 3000);
+        }
+
+        // --- Lógica del Cronómetro ---
+        function handleChronoClick() {
+            const now = Date.now();
+            if (lastPressTime === null) {
+                lastPressTime = now;
+                chronoButton.textContent = 'Registrar Tiempo';
+                chronoButton.classList.remove('bg-blue-600', 'hover:bg-blue-700');
+                chronoButton.classList.add('bg-red-600', 'hover:bg-red-700');
+                return;
+            }
+            const lapTime = now - lastPressTime;
+            lastPressTime = now;
+            lapTimes.push(lapTime);
+            
+            updateChronoStats();
+            saveUserData();
+        }
+
+        function updateChronoStats() {
+            const n = lapTimes.length;
+            if (n === 0) {
+                lastLapTimeEl.textContent = '-';
+                averageTimeEl.textContent = '-';
+                stdDevTimeEl.textContent = '-';
+                return;
+            };
+
+            const lastLap = lapTimes[n - 1];
+            lastLapTimeEl.textContent = `${(lastLap / 1000).toFixed(2)}s`;
+
+            const sum = lapTimes.reduce((acc, time) => acc + time, 0);
+            const mean = sum / n;
+            averageTimeEl.textContent = `${(mean / 1000).toFixed(2)}s`;
+
+            if (n > 1) {
+                const squaredDiffs = lapTimes.map(time => Math.pow(time - mean, 2));
+                const variance = squaredDiffs.reduce((acc, val) => acc + val, 0) / n;
+                const stdDev = Math.sqrt(variance);
+                stdDevTimeEl.textContent = `±${(stdDev / 1000).toFixed(2)}s`;
+            } else {
+                stdDevTimeEl.textContent = '-';
+            }
+        }
+
+        // --- Lógica de Datos y Lista de Compras ---
+        function formatCOP(number) {
+            if (isNaN(number)) return '$0';
+            return new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(number);
+        }
+
+        function saveUserData() {
+            const appData = getAppData();
+            if (currentUser.code && appData.users[currentUser.code]) {
+                appData.users[currentUser.code].shoppingList = shoppingList;
+                appData.users[currentUser.code].chronoLapTimes = lapTimes;
+                saveAppData(appData);
+            }
+        }
+
+        function saveUserDataAndRender() {
+            saveUserData();
+            renderList();
+        }
+
+        function addProductToList(product) {
+            const existingProduct = shoppingList.find(item => item.productName.toLowerCase() === product.productName.toLowerCase());
+            if (existingProduct) {
+                existingProduct.quantity += 1;
+            } else {
+                shoppingList.push({ ...product, quantity: 1, id: Date.now(), date: new Date().toLocaleDateString('es-CO') });
+            }
+            saveUserDataAndRender();
+        }
+
+        function renderList() {
+            emptyListMessage.classList.toggle('hidden', shoppingList.length > 0);
+            shoppingListContainer.innerHTML = '';
+            let total = 0;
+            shoppingList.forEach(item => {
+                const itemTotal = item.price * item.quantity;
+                total += itemTotal;
+                const itemElement = document.createElement('div');
+                itemElement.className = 'flex items-center justify-between p-3 bg-gray-50 rounded-lg';
+                itemElement.dataset.id = item.id;
+                
+                const editMode = item.isEditing ? 'hidden' : '';
+                const displayMode = item.isEditing ? '' : 'hidden';
+
+                itemElement.innerHTML = `
+                    <div class="flex-grow">
+                        <p class="font-semibold text-gray-800">${item.productName}</p>
+                        <div class="price-container text-sm text-gray-500 flex items-center">
+                            <div class="price-display ${editMode}">
+                                <span class="font-medium">${formatCOP(item.price)}</span>
+                                <span class="text-gray-400">${item.unit ? ' / ' + item.unit : ''}</span>
+                                <button class="edit-price-btn text-gray-400 hover:text-indigo-600 p-1 ml-2 align-middle">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.5L14.732 3.732z" /></svg>
+                                </button>
+                            </div>
+                            <div class="price-edit-form ${displayMode} flex items-center">
+                                <span class="mr-1">$</span>
+                                <input type="number" step="any" class="price-input w-24 border rounded px-1 py-0" value="${item.price}" required>
+                                <button class="save-price-btn text-green-600 p-1 hover:text-green-800">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" /></svg>
+                                </button>
+                                <button class="cancel-edit-btn text-red-600 p-1 hover:text-red-800">
+                                     <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.607a1 1 0 010-1.414z" clip-rule="evenodd" /></svg>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex items-center space-x-3">
+                        <button class="quantity-change text-indigo-600" data-action="decrease">-</button>
+                        <span class="w-8 text-center font-medium">${item.quantity}</span>
+                        <button class="quantity-change text-indigo-600" data-action="increase">+</button>
+                    </div>
+                    <div class="ml-4"><p class="font-semibold w-24 text-right">${formatCOP(itemTotal)}</p></div>
+                    <div class="ml-4"><button class="remove-item text-red-500 hover:text-red-700"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd" /></svg></button></div>`;
+                shoppingListContainer.appendChild(itemElement);
+            });
+            totalPriceEl.textContent = formatCOP(total);
+        }
+
+        function handleListInteraction(e) {
+            const itemDiv = e.target.closest('div[data-id]');
+            if (!itemDiv) return;
+
+            const id = Number(itemDiv.dataset.id);
+            const itemIndex = shoppingList.findIndex(item => item.id === id);
+            if (itemIndex === -1) return;
+
+            if (e.target.closest('.quantity-change')) {
+                const action = e.target.closest('.quantity-change').dataset.action;
+                if (action === 'increase') shoppingList[itemIndex].quantity++;
+                else if (action === 'decrease' && shoppingList[itemIndex].quantity > 1) shoppingList[itemIndex].quantity--;
+                saveUserDataAndRender();
+            } else if (e.target.closest('.remove-item')) {
+                shoppingList.splice(itemIndex, 1);
+                saveUserDataAndRender();
+            } else if (e.target.closest('.edit-price-btn')) {
+                shoppingList.forEach((i, idx) => i.isEditing = (idx === itemIndex));
+                renderList();
+            } else if (e.target.closest('.cancel-edit-btn')) {
+                delete shoppingList[itemIndex].isEditing;
+                renderList();
+            } else if (e.target.closest('.save-price-btn')) {
+                const input = itemDiv.querySelector('.price-input');
+                const newPrice = parseFloat(input.value);
+                if (!isNaN(newPrice) && newPrice >= 0) {
+                    shoppingList[itemIndex].price = newPrice;
+                    delete shoppingList[itemIndex].isEditing;
+                    saveUserDataAndRender();
+                }
+            }
+        }
+
+        // --- Lógica de Procesamiento de Imagen ---
+        function preventDefaults(e) { e.preventDefault(); e.stopPropagation(); }
+        function handleDrop(e) { handleFiles(e.dataTransfer.files); }
+        function handleFileSelect(e) { handleFiles(e.target.files); }
+        function handleFiles(files) {
+            if (files.length > 0) {
+                uploadedFile = files[0];
+                const reader = new FileReader();
+                reader.onload = e => {
+                    imagePreview.src = e.target.result;
+                    imagePreviewContainer.classList.remove('hidden');
+                    uploadPlaceholder.classList.add('hidden');
+                    processButton.disabled = false;
+                    errorMessage.textContent = '';
+                };
+                reader.readAsDataURL(uploadedFile);
+            }
+        }
+        
+        async function processImage() {
+            if (!uploadedFile) return;
+            setLoading(true); errorMessage.textContent = '';
+            try {
+                const base64ImageData = await fileToBase64(uploadedFile);
+                const result = await callOpenAIAPI(base64ImageData); // <-- CAMBIO AQUÍ
+                if (result && result.productName && typeof result.price === 'number') {
+                    addProductToList(result);
+                } else { throw new Error("No se pudo extraer la información del producto."); }
+            } catch (error) {
+                console.error('Error:', error);
+                errorMessage.textContent = 'Error al procesar la imagen. Verifica tu API Key e inténtalo de nuevo.';
+            } finally { setLoading(false); }
+        }
+
+        async function callOpenAIAPI(base64ImageData) {
+            // 1. Pega tu API Key de OpenAI aquí
+            const apiKey = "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"; 
+            const apiUrl = "https://api.openai.com/v1/chat/completions";
+
+            const systemPrompt = `Eres un asistente de compras experto para Colombia. Tu tarea es analizar la imagen de una etiqueta de precio. Extrae ÚNICAMENTE el nombre del producto, su precio y la unidad (si está disponible, como 'kg', 'L', 'unidad'). IMPORTANTE: En los precios colombianos, el punto ('.') es un separador de miles y la coma (',') es el separador decimal. Debes interpretar esto correctamente y devolver el precio como un NÚMERO JSON estándar (ej. 12.500,50 pesos debe ser 12500.5). Tu respuesta DEBE ser un objeto JSON con las claves "productName", "price" y "unit".`;
+            
+            const payload = {
+                model: "gpt-4o",
+                messages: [
+                    {
+                        role: "system",
+                        content: systemPrompt
+                    },
+                    {
+                        role: "user",
+                        content: [
+                            {
+                                type: "text",
+                                text: "Analiza la imagen de la etiqueta y extrae la información en el formato JSON solicitado."
+                            },
+                            {
+                                type: "image_url",
+                                image_url: {
+                                    url: `data:image/jpeg;base64,${base64ImageData}`
+                                }
+                            }
+                        ]
+                    }
+                ],
+                response_format: { type: "json_object" },
+                max_tokens: 300
+            };
+
+            const response = await fetch(apiUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${apiKey}`
+                },
+                body: JSON.stringify(payload)
+            });
+
+            if (!response.ok) {
+                const errorBody = await response.json();
+                console.error("OpenAI API Error:", errorBody);
+                throw new Error(`Error de la API de OpenAI: ${errorBody.error.message}`);
+            }
+
+            const result = await response.json();
+            return JSON.parse(result.choices[0].message.content);
+        }
+        
+        // --- Funciones de Utilidad ---
+        function setLoading(isLoading) {
+            spinner.classList.toggle('hidden', !isLoading);
+            buttonText.textContent = isLoading ? 'Procesando...' : 'Analizar Producto';
+            processButton.disabled = isLoading;
+        }
+        
+        function fileToBase64(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.readAsDataURL(file);
+                reader.onload = () => resolve(reader.result.split(',')[1]);
+                reader.onerror = error => reject(error);
+            });
+        }
+
+        function exportToCSV() {
+            if (shoppingList.length === 0) {
+                errorMessage.textContent = 'La lista está vacía.';
+                setTimeout(() => errorMessage.textContent = '', 3000);
+                return;
+            }
+            const headers = ["Fecha", "Registrado por", "Producto", "Precio Unitario", "Unidad", "Cantidad", "Subtotal"];
+            const csvRows = [headers.join(',')];
+            shoppingList.forEach(item => {
+                const values = [item.date, currentUser.name, `"${item.productName.replace(/"/g, '""')}"`, item.price, item.unit || '', item.quantity, (item.price * item.quantity)];
+                csvRows.push(values.join(','));
+            });
+            const blob = new Blob([`\uFEFF${csvRows.join('\n')}`], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            const url = URL.createObjectURL(blob);
+            const dateStr = new Date().toISOString().slice(0, 10);
+            link.setAttribute('href', url);
+            link.setAttribute('download', `lista_${currentUser.name.replace(/\s/g, '_')}_${dateStr}.csv`);
+            link.click();
+            link.remove();
+        }
+    </script>
+</body>
+</html>
+
